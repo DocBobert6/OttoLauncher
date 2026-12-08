@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P4.12 (D101): shown in Settings → Accessibility for the Lock
+         screen service. -->
+    <string name="accessibility_lock_description">Locks the screen when you tap Otto\'s Lock screen button, keeping fingerprint unlock working.</string>
+</resources>

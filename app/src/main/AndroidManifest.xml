@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- HAPTICS.md §4: VIBRATE is declared from P0, with a CI gate. A haptic
+         that fails must be logged, never swallowed (Arcadia F1). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- P5.21 (D138): ACCESS_WIFI_STATE reads the Wi-Fi signal level
+         for the immersive status bubbles. It is a normal permission,
+         auto-granted at install — no runtime prompt. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <!-- P5.21 (D138): READ_PHONE_STATE reads the cellular signal
+         level for the immersive status bubbles. It is a dangerous
+         permission, asked once at runtime while the bubbles are
+         visible; denied, the cellular bubble shows empty bars. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <!-- P2.5 fix 3: MANAGE_EXTERNAL_STORAGE ("All files access") is the
+         ONLY way to read the real system wallpaper file on Android 14+.
+         WallpaperManager.getWallpaperFile() and getDrawable() both throw
+         SecurityException for a normal app (WallpaperManagerService
+         requires MANAGE_EXTERNAL_STORAGE or READ_WALLPAPER_INTERNAL; the
+         legacy READ_EXTERNAL_STORAGE check cannot pass for a targetSdk 36
+         app), so without this Otto's bitmap load always returns null and
+         the system draws the wallpaper itself (FLAG_SHOW_WALLPAPER),
+         dimming it 0.4 (brightness 0.6x) in dark mode — a plain white
+         wallpaper renders mid-grey (153). With this granted (one-time, in
+         Settings → Special app access → All files access), the file path
+         succeeds and Otto draws its own bitmap at full brightness in both
+         modes, and Haze gets a real blur source. It is a special-access
+         permission, granted in Settings (not a runtime dialog); until it
+         is granted Otto falls back to the system-drawn wallpaper exactly
+         as before. No toggle is added here — the D21 dimming toggle (off
+         by default) is P4 scope. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <!-- P105 (in-app updater): INTERNET for the GitHub releases
+         check + the APK download (a normal permission, auto-granted
+         at install — no runtime prompt); REQUEST_INSTALL_PACKAGES
+         for installing the downloaded APK (a special permission,
+         granted in Settings via the unknown-sources page — offered
+         as an option in onboarding, explained + deep-linked from
+         the updater when it isn't granted). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- P4.3 (D41): REQUEST_DELETE_PACKAGES is what lets the system's
+         uninstaller actually show. Without it, ACTION_DELETE opens
+         UninstallerActivity, which checks the AppOp and then (targetSdk
+         >= P) the permission — and finishes silently on either failure
+         (AOSP android-34 UninstallerActivity.onCreate: log line only,
+         no dialog, no exception), so the drawer menu's Uninstall tap
+         did nothing at all on device. It is a normal permission,
+         auto-granted at install — no runtime prompt, no settings step.
+         Otto still asks first (its own confirmation dialog), then
+         fires the system's uninstall popup (uninstall or cancel). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- P5.19 (D50): PACKAGE_USAGE_STATS is what lets Otto read its own
+         usage stats for app suggestions (UsageStatsManager). It is a
+         special-access permission, granted in Settings (not a runtime
+         dialog); without it suggestions stay empty and the toggle
+         explains where to grant it. Usage data never leaves the phone. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
+    <!-- P1: package-visibility queries for the intents the home screen
+         resolves (rail tiles, Talk). Android 11+ hides apps that are not
+         declared here, so without these the rail would resolve nothing and
+         the drawer (P2) would list almost no apps — the Rosie S4.1 lesson.
+         No QUERY_ALL_PACKAGES: every query is one intent the home needs. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_EMAIL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_MUSIC" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <!-- P3.3 (D20): the tappable date resolves the Calendar app —
+             MAIN+CATEGORY_APP_CALENDAR first, then VIEW on the calendar
+             provider URI as a fallback for apps that answer only that. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_CALENDAR" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:host="com.android.calendar" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <!-- P2: the drawer queries MAIN+LAUNCHER activities (PackageManager
+             queryIntentActivities). Android 11+ package visibility requires
+             this <queries> entry, or the drawer sees only Otto itself. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- P4 (D28): icon-pack discovery — packs advertise the ADW
+             themes action, and the resolver queries it
+             (IconPackResolver.discoverPacks). Without this <queries>
+             entry Android 11+ package visibility hides every pack and
+             the resolver finds none — the same Rosie S4.1 lesson as
+             the drawer entry above. -->
+        <intent>
+            <action android:name="org.adw.launcher.THEMES" />
+        </intent>
+        <!-- Clock fallback: the Google Clock package by name (Pixel default). -->
+        <package android:name="com.google.android.deskclock" />
+        <!-- P5.4 (P5.1 item-1 failure): the feed bridge queries — the third
+             bite of the package-visibility lesson. The D59 prompt ("Otto
+             Feed isn't installed") showed with Otto Feed installed,
+             because <queries> declared the drawer, the icon packs and the
+             clock but nothing for the feed: on Android 11+ (Otto targets
+             SDK 36) package visibility hides undeclared packages, so
+             FeedClient.resolveProvider() failed BOTH gates — resolveService
+             for the bridge returned null (isBridgeInstalled false) and
+             getPackageInfo threw NameNotFoundException (bridgeCertMatches
+             false via runCatching) — and the prompt showed. The intent
+             entry covers resolveService for the bridge (and the Google-app
+             check, which declares the same action); the package entries
+             are belt and braces for getPackageInfo (the D58 cert check).
+             No QUERY_ALL_PACKAGES: every query is one entry the feed
+             client needs. -->
+        <intent>
+            <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+            <data android:scheme="app" />
+        </intent>
+        <package android:name="com.otto.launcher.feed" />
+        <package android:name="amirz.aidlbridge" />
+    </queries>
+
+    <application
+        android:name=".OttoApplication"
+        android:allowBackup="true"
+        android:label="Otto Launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Otto"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
+        <!-- P3 (D39): the launcher icon is the split circle — two
+             frosted half-discs facing each other with a narrow gap,
+             forming one broken circle — drawn as clean vectors
+             (res/drawable/ic_launcher_foreground.xml + background,
+             res/mipmap-anydpi-v26/ic_launcher.xml adaptive icon with a
+             monochrome variant for themed icons). The concept render in
+             workspace/otto-launcher/icon-options/ is the reference, not
+             the asset. -->
+        <!-- P3 (D11): device admin for the Lock screen picker action —
+             force-lock ONLY (res/xml/device_admin.xml); Otto asks for
+             nothing else, and the user can remove it in Settings. -->
+        <receiver
+            android:name=".OttoDeviceAdminReceiver"
+            android:exported="false"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+        <!-- P4.12 (D101): the Lock screen AccessibilityService —
+             GLOBAL_ACTION_LOCK_SCREEN preserves biometric unlock,
+             unlike DevicePolicyManager.lockNow() which forces a
+             PIN/pattern. The service performs one global action and
+             reads no window content (res/xml/
+             accessibility_lock_service.xml). The docs' own sample
+             declares exported="true" with the
+             BIND_ACCESSIBILITY_SERVICE permission — the permission is
+             what restricts binding to the system. Disabled until the
+             user enables it in Settings → Accessibility. -->
+        <service
+            android:name=".OttoLockAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_lock_service" />
+        </service>
+        <!-- P5.19 (D44): the notification listener — reads the active
+             notifications per package for the badge counts (Badges.kt).
+             The BIND_NOTIFICATION_LISTENER_SERVICE permission is what
+             restricts binding to the system; the service is disabled
+             until the user grants notification access in Settings.
+             It reads counts only — no notification content is stored. -->
+        <service
+            android:name=".OttoNotificationListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- P105 (in-app updater): serves the downloaded APK to the
+             system installer — the installer reads it through this
+             content URI, never a file:// URI. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.otto.launcher.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <!-- P1.1 fix 1: LAUNCHER was missing, so Otto had no drawer
+                     icon and could not be opened without being set as the
+                     default home (P1 device checklist, 2026-12-01). -->
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- P115 (D164): Chrome's "Add to Home screen" arrives as a
+                 pin request — the system sends ACTION_CONFIRM_PIN_SHORTCUT
+                 with a PinItemRequest to the default launcher (AOSP
+                 Launcher3's shape: the filter lives on the launcher
+                 activity, no new activity, no receiver). -->
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
