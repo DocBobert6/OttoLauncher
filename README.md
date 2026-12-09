@@ -11,7 +11,7 @@ a rail of apps, and a dock — and the rest is yours.
 - One kit everywhere: 16dp blur, translucent fills, 12px corners, hairline
   borders, and no drop shadow under any translucent surface.
 - Neutral bases in both themes; the accent comes from the system's dynamic
-  colour (Material You). No green anywhere.
+  colour (Material You). 
 - Light and dark themes follow the system theme mode, with a manual override
   in Settings.
 - Status-bar icon colour follows the wallpaper in both modes.
