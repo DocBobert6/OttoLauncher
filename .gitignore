@@ -1,0 +1,9 @@
+.gradle/
+local.properties
+**/build/
+*.iml
+.DS_Store
+rust/target/
+# P5.1 (D58): the permanent signing keystore — never committed.
+*.keystore
+*.jks
