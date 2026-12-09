@@ -1,0 +1,21 @@
+<!-- P3.3 (D39 refinement — Robert, 2026-12-02): the split circle's
+     monochrome variant for themed icons (Android 13+): the same two
+     half-discs in one solid colour, with the same rounded-corner
+     geometry as the foreground (flat sides at x=50 and x=58, 8dp gap,
+     6.5dp rounded flat-side corners — D18's 8px dock corners scaled
+     26/32) so the themed-icon variant stays in step. The system tints
+     this drawable with the theme colour; the shape itself is the whole
+     mark — no background, no alpha, no second tone, and no edge stroke
+     (a stroke would take the same tint and be invisible). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 50,35.62 L 50,72.38 A 6.5,6.5 0 0 1 41.33,78.51 A 26,26 0 0 1 41.33,29.49 A 6.5,6.5 0 0 1 50,35.62 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 58,72.38 L 58,35.62 A 6.5,6.5 0 0 1 66.67,29.49 A 26,26 0 0 1 66.67,78.51 A 6.5,6.5 0 0 1 58,72.38 Z" />
+</vector>
