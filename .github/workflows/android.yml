@@ -1,0 +1,253 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # P106 (workflow release upload): the release step at the end
+    # of this job creates the draft release and uploads both APKs
+    # to it — it needs contents: write on the job token.
+    permissions:
+      contents: write
+    env:
+      RUST_VERSION: "1.100.1"
+      CARGO_NDK_VERSION: "4.1.2"
+      NDK_VERSION: "28.2.13676358"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # P106 push 6: create the release tag ref HERE, right after
+      # checkout, minutes before the release step runs. Push 5
+      # created it ~0.2s before the release create and the release
+      # service had not seen it yet, so the draft was created
+      # untagged (no link to the tag, by-tag lookup 404, untagged
+      # html_url). The tag must be visible long before the release
+      # step; drop any stale ref from an earlier push first. The
+      # ref tracks the latest push — a draft is only created for a
+      # green build, so a failed build never gets a release.
+      - name: Create release tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | awk -F'"' '{print $2}')
+          TAG="v$VERSION"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" --method DELETE || true
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 36 platform and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;${NDK_VERSION}"
+
+      # NOTE: the action itself is referenced by its moving `stable` tag
+      # (dtolnay does not publish a tag per Rust release — @1.100.1 does not
+      # resolve). The toolchain is pinned by the `toolchain:` input instead.
+      - name: Set up Rust ${{ env.RUST_VERSION }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk ${{ env.CARGO_NDK_VERSION }}
+        run: cargo install cargo-ndk --version ${{ env.CARGO_NDK_VERSION }} --locked
+
+      - name: Record toolchain versions
+        run: |
+          rustc --version
+          cargo --version
+          cargo ndk --version
+          "$ANDROID_HOME/ndk/${NDK_VERSION}/ndk-build" --version 2>/dev/null | head -1 || true
+          ./gradlew --version --no-daemon | head -8
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew scripts/*.sh
+
+      - name: Decode Otto signing key (D58, P5.1)
+        env:
+          OTTO_SIGNING_KEYSTORE_BASE64: ${{ secrets.OTTO_SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$OTTO_SIGNING_KEYSTORE_BASE64" ]; then
+            echo "::error::OTTO_SIGNING_KEYSTORE_BASE64 secret is missing — the permanent signing key (D58) is required to sign this build."
+            exit 1
+          fi
+          echo "$OTTO_SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/otto-signing.keystore"
+          echo "OTTO_KEYSTORE_PATH=$RUNNER_TEMP/otto-signing.keystore" >> "$GITHUB_ENV"
+          echo "OTTO_KEY_ALIAS=${{ secrets.OTTO_SIGNING_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "OTTO_STORE_PASSWORD=${{ secrets.OTTO_SIGNING_STORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "OTTO_KEY_PASSWORD=${{ secrets.OTTO_SIGNING_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          OTTO_CERT_SHA256=$(keytool -list -v -keystore "$RUNNER_TEMP/otto-signing.keystore" -storepass "${{ secrets.OTTO_SIGNING_STORE_PASSWORD }}" 2>/dev/null | grep 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-Z' 'a-z')
+          if [ -z "$OTTO_CERT_SHA256" ]; then
+            echo "::error::could not read the Otto signing certificate from the keystore."
+            exit 1
+          fi
+          echo "OTTO_CERT_SHA256=$OTTO_CERT_SHA256" >> "$GITHUB_ENV"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust/**/Cargo.toml', 'rust/**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      # P5.26 (Satoshi): the default font — downloaded from the
+      # official Fontshare kit at build time, verified by SHA-256,
+      # and placed as font resources (res/font) for the build.
+      # The .otf files are NEVER committed to the repo (ITF Free
+      # Font License: no redistribution). If the download or a
+      # hash fails, the build fails here — a build without the
+      # default font must never ship.
+      - name: Download Satoshi font kit (Fontshare, build-time only)
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/font
+          curl -sSL --max-time 120 -o /tmp/satoshi-kit.zip "https://api.fontshare.com/v2/fonts/download/satoshi"
+          rm -rf /tmp/satoshi-kit && mkdir -p /tmp/satoshi-kit
+          unzip -q /tmp/satoshi-kit.zip "Satoshi_Complete/Fonts/OTF/Satoshi-Regular.otf" "Satoshi_Complete/Fonts/OTF/Satoshi-Medium.otf" -d /tmp/satoshi-kit
+          echo "711c6243cdc5431f9cc966e4de18bfb940365bad81acffd1e7948dbe3f254386  /tmp/satoshi-kit/Satoshi_Complete/Fonts/OTF/Satoshi-Regular.otf" | sha256sum -c -
+          echo "93330866d109f6b2e298748958ec6fa4010cacef586783f281a0b268cab7fc6e  /tmp/satoshi-kit/Satoshi_Complete/Fonts/OTF/Satoshi-Medium.otf" | sha256sum -c -
+          cp /tmp/satoshi-kit/Satoshi_Complete/Fonts/OTF/Satoshi-Regular.otf app/src/main/res/font/satoshi_regular.otf
+          cp /tmp/satoshi-kit/Satoshi_Complete/Fonts/OTF/Satoshi-Medium.otf app/src/main/res/font/satoshi_medium.otf
+          ls -la app/src/main/res/font/
+
+      - name: Build release APK (Gradle + cargo-ndk + UniFFI)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: ./gradlew assembleRelease --stacktrace --no-daemon
+
+      # P6: the Robolectric startup gate — MainActivity must launch
+      # and render the home screen without crashing. Runs here, right
+      # after the build, so a launch failure stops the line before
+      # the APK gates run. (The dex guard for the 255-register class
+      # lives in scripts/check-apk.sh gate 74 — Robolectric runs on
+      # the JVM, not ART, so it cannot catch that class itself.)
+      - name: Unit tests (Robolectric startup gate)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
+
+      # P6 push 3: if the gate fails, the console shows only the top
+      # two lines of the failure — the full stack trace lives in the
+      # test XML/HTML reports. Upload them on failure only, so the
+      # next diagnosis has the real exception instead of a guess.
+      - name: Upload unit-test reports (on failure only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+
+      - name: P1.1 APK gates (VIBRATE, .so per ABI, JNA dispatch, 16 KB alignment, UniFFI evidence, Application class, P0 diagnostic absent, LAUNCHER category)
+        run: bash scripts/check-apk.sh app/build/outputs/apk/release/app-release.apk
+
+      - name: Build Otto Feed companion (debuggable bridge, P5)
+        run: ./gradlew :otto-feed:assembleDebug --stacktrace --no-daemon
+
+      - name: Otto Feed gates (debuggable, no permissions, no launcher entry, bridge service + dex)
+        run: bash scripts/check-feed-apk.sh otto-feed/build/outputs/apk/debug/otto-feed-debug.apk
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: otto-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload Otto Feed companion APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: otto-feed-debug-apk
+          path: otto-feed/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # P106 (workflow release upload): the workflow itself uploads
+      # both APKs to the draft release — the tag ref is created by
+      # the "Create release tag" step right after checkout (P106
+      # push 6; the create command does not create it, and creating
+      # it in this step raced the release service — P106 push 5),
+      # so the step reads the version, builds
+      # the body from the push commit (title + the ## sections,
+      # with the APK lines in the P105 format: sizes + SHA-256),
+      # deletes any previous draft for the tag (so the tag and the
+      # assets agree across multiple pushes), and creates the draft
+      # with both APKs. DRAFT ONLY — publish stays Robert's release
+      # gate (Pip publishes via the browser after verification).
+      # Pushes only: PRs and manual dispatches build without a
+      # release. The APKs are the files the build job just produced
+      # (the artifact uploads above are for the coordinator's own
+      # download + verification).
+      - name: Upload release APKs to draft release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | awk -F'"' '{print $2}')
+          TAG="v$VERSION"
+          OTTO_APK=app/build/outputs/apk/release/app-release.apk
+          FEED_APK=otto-feed/build/outputs/apk/debug/otto-feed-debug.apk
+          # Thousands separators, as in the P105 release body
+          # (44,217,218 B) — plain awk, no locale dependency.
+          fmt() {
+            echo "$1" | awk '{ n=$1; s=""; while (n > 999) { s=sprintf(",%03d%s", n % 1000, s); n=int(n/1000) } printf "%d%s", n, s }'
+          }
+          OTTO_SIZE=$(fmt "$(stat -c%s "$OTTO_APK")")
+          OTTO_SHA=$(sha256sum "$OTTO_APK" | awk '{print $1}')
+          FEED_SIZE=$(fmt "$(stat -c%s "$FEED_APK")")
+          FEED_SHA=$(sha256sum "$FEED_APK" | awk '{print $1}')
+          TITLE=$(git log -1 --pretty=%s)
+          SECTIONS=$(git log -1 --pretty=%B | tail -n +2)
+          BODY="$TITLE
+
+          APKs:
+          - app-release.apk ($OTTO_SIZE B, SHA-256 $OTTO_SHA) — release build, signed with the D58 permanent key, installs over 1.6.1
+          - otto-feed-debug.apk ($FEED_SIZE B, SHA-256 $FEED_SHA) — byte-identical to 1.0.2
+          $SECTIONS"
+          echo "Creating draft release $TAG"
+          gh release delete "$TAG" --yes || true
+          # P106 push 6: the tag was created by the early step and
+          # must still point at this push when the release is
+          # created — fail loudly if it is not visible, instead of
+          # creating another untagged draft. (The delete above must
+          # NOT carry the tag-cleanup flag: that would delete the
+          # tag the early step created.)
+          TAG_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" --jq '.object.sha')
+          [ "$TAG_SHA" = "$GITHUB_SHA" ] \
+            || { echo "tag $TAG does not point at $GITHUB_SHA (got $TAG_SHA)"; exit 1; }
+          gh release create "$TAG" --draft --title "Otto Launcher $VERSION" --notes "$BODY" "$OTTO_APK" "$FEED_APK"
