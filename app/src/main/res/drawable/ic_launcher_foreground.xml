@@ -1,0 +1,44 @@
+<!-- P3.3 (D39 refinement — Robert, 2026-12-02): the split circle,
+     reworked again after the P3.2 device checklist (item 5 — FAIL,
+     three points). Geometry (108dp viewport, safe zone 66dp centred):
+     each disc is a semicircle of radius 26dp; the flat sides face
+     each other at x=50 and x=58, leaving an 8dp gap; the discs span
+     y=28..80. NEW in P3.3:
+     - Rounded corners: the flat-side corners are rounded like the real
+       dock buttons (D18's 8px corners, scaled 26/32 to 6.5dp here).
+       Each corner is a 6.5dp arc tangent to the flat side and internally
+       tangent to the main arc (corner-arc centre 19.5dp from the main
+       centre, tangent points (41.33, 29.49) / (41.33, 78.51) left and
+       (66.67, 29.49) / (66.67, 78.51) right).
+     - Centering: the mark is NOT shifted. The ~24px-high reading on
+       Robert's P3.2 screenshot is identical across P3 and P3.2 (two
+       different vector geometries) and the mark is centred in its own
+       layers (54,54) — the offset is the host card's icon-above-label
+       layout, not these vectors. Shifting the mark would break
+       centering on the home screen and in the drawer, where the system
+       centres the viewport itself.
+     Frost language (same as the dock buttons — Frost.kt): the fill is
+     the light frost tint 0xFFEEEEEE at 0.9 alpha, and each half-disc
+     carries a soft grey edge (1.5dp stroke, black at 0.22 alpha — the
+     dock's LightRing value). There is no backdrop to blur in an
+     adaptive icon, so the frost reads through the fill + edge alone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#EEEEEE"
+        android:fillAlpha="0.9"
+        android:strokeColor="#000000"
+        android:strokeAlpha="0.22"
+        android:strokeWidth="1.5"
+        android:pathData="M 50,35.62 L 50,72.38 A 6.5,6.5 0 0 1 41.33,78.51 A 26,26 0 0 1 41.33,29.49 A 6.5,6.5 0 0 1 50,35.62 Z" />
+    <path
+        android:fillColor="#EEEEEE"
+        android:fillAlpha="0.9"
+        android:strokeColor="#000000"
+        android:strokeAlpha="0.22"
+        android:strokeWidth="1.5"
+        android:pathData="M 58,72.38 L 58,35.62 A 6.5,6.5 0 0 1 66.67,29.49 A 26,26 0 0 1 66.67,78.51 A 6.5,6.5 0 0 1 58,72.38 Z" />
+</vector>

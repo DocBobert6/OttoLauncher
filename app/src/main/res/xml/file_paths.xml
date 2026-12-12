@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P105 (in-app updater): the downloaded APK lives in the cache
+     updates/ dir; the system installer reads it through the
+     FileProvider, never a file:// URI. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
