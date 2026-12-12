@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- D132 (P5.20): the frost fade + scale app-open animation — the
+     app window fades in while scaling gently up from just under
+     full size, with a soft ease. Otto's own animation, not the
+     system slide-in. The splash screen is the system's and still
+     shows first, so this is the window transition. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic"
+    android:duration="280">
+    <alpha android:fromAlpha="0.0" android:toAlpha="1.0" />
+    <scale android:fromXScale="0.96" android:toXScale="1.0"
+        android:fromYScale="0.96" android:toYScale="1.0"
+        android:pivotX="50%" android:pivotY="50%" />
+</set>
