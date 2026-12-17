@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P4.12 (D101): the Lock screen AccessibilityService's config.
+     It handles NO events and reads NO window content — it exists
+     only to perform GLOBAL_ACTION_LOCK_SCREEN. It subscribes to
+     typeWindowStateChanged only (the narrowest legal subscription:
+     there is no "none" value for accessibilityEventTypes — the
+     P4.12 first push used typeNone and AAPT rejected it — and
+     onAccessibilityEvent ignores the event) with feedbackGeneric
+     and canRetrieveWindowContent=false. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/accessibility_lock_description" />
