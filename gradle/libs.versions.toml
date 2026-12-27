@@ -1,0 +1,52 @@
+[versions]
+agp = "8.10.1"
+kotlin = "2.2.10"
+coreKtx = "1.15.0"
+activityCompose = "1.9.3"
+composeBom = "2024.10.01"
+jna = "5.14.0"
+# P1: Haze 1.2.0 — the earliest release with the hazeEffect API named in
+# the P1 brief, from the Compose 1.7 era matching our BOM (2024.10.01).
+# Later 1.x moved to newer Compose and risks binary incompatibility with
+# the pinned BOM; Haze 2.x is a different API (hazeBlur/HazeInput).
+haze = "1.2.0"
+# P5.25 (D98, Material You): the pure-algorithm colour library for
+# the HCT tint derivation (Hct.fromInt) and the below-31
+# SchemeTonalSpot fallback. FIX-1 (2026-12-05): the coordinate
+# com.google.android.material:material-color-utilities:0.3.0 does NOT
+# exist (Google Maven POM 404, empty metadata, absent from Maven
+# Central) — 0.3.0 is the version of the npm TypeScript package, not a
+# Maven artifact. The Java library is published to Maven Central by
+# me.tatarka.google.material (Eva Tatarka's build of Google's
+# material-color-utilities, Apache 2.0, repackaged under
+# me.tatarka.google.material.*). Version 0.1.2 (Aug 2024) verified
+# 2026-12-05 via javap on the downloaded jar: Hct.fromInt/from/getHue/
+# toInt, SchemeTonalSpot(Hct, boolean, double) 3-arg constructor,
+# MaterialDynamicColors primary()/onPrimary()/primaryContainer()/
+# secondary()/tertiary() (+ containers), DynamicColor.getArgb(
+# DynamicScheme) — everything OttoTheme.kt / ThemeKit.kt uses.
+# No Compose dependency, so it cannot disturb the BOM.
+material-color-utilities = "0.1.2"
+
+[libraries]
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+# P1: fallback glyphs for rail tiles that cannot be resolved, and the Talk
+# phone glyph. Version is managed by the Compose BOM.
+compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+# P5.25 (D98, Material You): Hct + SchemeTonalSpot (see the version
+# note above). FIX-1: me.tatarka.google.material, NOT
+# com.google.android.material (that coordinate does not exist). The
+# BOM is NOT bumped for this — colour only, no
+# Material 3 Expressive components.
+material-color-utilities = { module = "me.tatarka.google.material:material-color-utilities", version.ref = "material-color-utilities" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
