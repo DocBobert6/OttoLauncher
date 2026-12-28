@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Otto Feed — debuggable companion for Otto Launcher.
+
+    Headless by design: no activity, no launcher icon, no permissions,
+    no internet. The single exported service is the feed bridge: Otto
+    binds to it with the launcher3 WINDOW_OVERLAY action, and the bridge
+    re-binds the same request to the Google app, handing the Google
+    overlay binder back to Otto. The Google app accepts the request
+    because THIS app is debuggable — that is the whole mechanism.
+
+    Feed-only: there is no At a Glance / Smartspace forwarding here, so
+    this APK installs alongside the real Pixel Launcher on the Pixel 10a.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- P5.1 item-1 fix (blank feed page, bug report 2026-12-03 12:14:27):
+         the bridge's bind to the Google app failed with
+         "Unable to start service ... WINDOW_OVERLAY ... not found"
+         (AppsFilter BLOCKED the feed -> Google app interaction) because
+         this manifest declared NO <queries> at all. On Android 11+
+         package visibility hides undeclared packages, so the bridge
+         could not see the Google app to bind its overlay service — the
+         Otto -> Feed bind worked, the bridge never got the overlay
+         binder, Otto's bridge callback never fired, and the feed page
+         stayed blank. Fourth bite of the package-visibility lesson
+         (drawer P2, icon packs P4, Otto feed-detection P5.4, now the
+         bridge side). The intent entry covers the overlay-service bind;
+         the package entry is belt and braces for getPackageInfo.
+         No QUERY_ALL_PACKAGES: every query is one entry the bridge
+         needs. -->
+    <queries>
+        <intent>
+            <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+            <data android:scheme="app" />
+        </intent>
+        <package android:name="com.google.android.googlequicksearchbox" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="Otto Feed"
+        android:supportsRtl="true">
+        <!-- The bridge. Exported because Otto (another app) must bind
+             to it; the intent-filter is what makes it exported, and the
+             action + data scheme are the contract the launcher uses:
+             action com.android.launcher3.WINDOW_OVERLAY, data
+             app://com.otto.launcher:<uid>. No other entry point. -->
+        <service
+            android:name=".OttoFeedService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+                <data android:scheme="app" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

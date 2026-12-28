@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- D132 (P5.20): Otto's own window as an app opens — a barely-there
+     fade, so the incoming app's frost fade + scale does the talking.
+     Paired with otto_app_open_enter; makeCustomAnimation needs both. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic"
+    android:duration="280">
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.9" />
+    <scale android:fromXScale="1.0" android:toXScale="0.99"
+        android:fromYScale="1.0" android:toYScale="0.99"
+        android:pivotX="50%" android:pivotY="50%" />
+</set>
